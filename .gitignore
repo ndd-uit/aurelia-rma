@@ -1,0 +1,12 @@
+.env*
+*.zip
+*.sql*
+*.log
+*.pem
+*.key
+*.private.*
+*postman_environment*
+wp-config.php
+uploads/
+node_modules/
+.DS_Store
