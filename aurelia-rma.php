@@ -2,8 +2,9 @@
 /**
  * Plugin Name: AURELIA RMA
  * GitHub Plugin URI: https://github.com/ndd-uit/aurelia-rma
+ * Primary Branch: main
  * Description: Đổi trả trong 7 ngày từ khi nhận hàng, đối soát và ghi nhận hoàn tiền một phần.
- * Version: 0.3.2
+ * Version: 0.3.3
  * Requires at least: 7.0
  * Requires PHP: 8.0
  * Requires Plugins: woocommerce

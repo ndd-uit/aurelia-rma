@@ -1,4 +1,6 @@
-# AURELIA RMA 0.3.2
+# AURELIA RMA 0.3.3
+
+Git Updater dùng nhánh `main` từ bản 0.3.3. Bản cũ thiếu `Primary Branch` cần được chọn nhánh `main` hoặc cài bản này thủ công lần đầu.
 
 Ảnh JPEG/PNG có hình thu nhỏ, xem lớn và tải riêng. Nhấn Esc hoặc Đóng để quay lại. Khi tắt JavaScript, liên kết mở ảnh trong tab mới. PDF chỉ tải xuống. Giữ nguyên kiểm tra quyền, nonce và thư mục riêng. Không thay đổi bảng dữ liệu.
 
