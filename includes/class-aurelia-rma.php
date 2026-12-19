@@ -84,6 +84,7 @@ final class Aurelia_RMA {
  static function access($r){if(Aurelia_Trial::role())return Aurelia_Trial::allowed($r,Aurelia_Trial::role());return get_current_user_id()&&(get_current_user_id()===(int)$r['customer_id']||current_user_can('aurelia_manage_returns')||($r['kind']==='exchange'&&current_user_can('aurelia_dispatch_exchange')));}
  static function event($id,$event,$detail=''){
   global $wpdb;if(!$wpdb->insert(self::table('events'),array('request_id'=>$id,'actor_id'=>get_current_user_id(),'event'=>$event,'detail'=>sanitize_textarea_field($detail),'created_at'=>time())))self::fail('Không ghi được lịch sử.');
+  do_action('aurelia_rma_event',(int)$id,$event);
  }
  static function update($id,$values){global $wpdb;if(false===$wpdb->update(self::table('requests'),$values,array('id'=>$id)))self::fail('Không cập nhật được hồ sơ.');}
  static function remaining($order,$item_id,$exclude=0){
@@ -96,7 +97,7 @@ final class Aurelia_RMA {
  }
  static function submit($order_id,$kind,$lines,$reason,$key){
   global $wpdb;if(!get_current_user_id())self::fail('Cần đăng nhập.');
-  if((get_current_user_id()===Aurelia_Trial::ids()[3]&&!Aurelia_Trial::demo($order_id))||Aurelia_Trial::role())self::fail('Tài khoản demo chỉ được thao tác theo vai trò trên đơn mẫu.');
+  if((get_current_user_id()===Aurelia_Trial::ids()[3]&&!Aurelia_Trial::demo($order_id)&&!ar_test_order($order_id))||Aurelia_Trial::role())self::fail('Tài khoản demo chỉ được thao tác theo vai trò trên đơn mẫu.');
   if(!in_array($kind,array('refund','exchange'),true)||!trim($reason)||!preg_match('/^[A-Za-z0-9_-]{16,64}$/D',$key))self::fail('Thông tin yêu cầu không hợp lệ.');
   self::lock($order_id);
   try{
@@ -190,6 +191,15 @@ final class Aurelia_RMA {
    if(!$order)self::fail('Không tìm thấy đơn.');
    // Recover the ledger after a crash between WC save and updating our operation row.
    foreach($order->get_refunds() as $saved)if((int)$saved->get_meta('_aurelia_rma_id')===$id){self::complete($id,$saved->get_id());return $saved->get_id();}
+   if($order->get_payment_method()==='aurelia_sepay_test'){
+    if(!ar_test_order($order->get_id()))self::fail('Sai đơn thử.');
+    if($mode==='test_manual'&&class_exists('LocalSepay')&&($op['state']??'')==='failed'&&trim(sanitize_text_field($reference))){
+     self::event($id,'sandbox_manual','TEST '.sanitize_text_field($reference));
+     return self::record_refund($r,self::allocation($r,$order));
+    }
+    if($mode!=='sepay_test'||!class_exists('LocalSepay'))self::fail('Đơn chỉ dùng SePay Sandbox.');
+    return LocalSepay::refund($r,$order,$op);
+   }
    if($op&&$op['state']==='unknown')self::fail('Chờ đối soát: không được chi thêm tiền.');
    if($op&&$op['state']==='processing')self::fail('Đang xử lý, cần kiểm tra kết quả trước khi thử lại.');
    if($mode==='demo_cod'){
@@ -256,6 +266,7 @@ final class Aurelia_RMA {
  }
  static function complete($id,$refund_id){self::op_update($id,array('state'=>'completed','refund_id'=>$refund_id));self::update($id,array('status'=>'completed'));self::event($id,'completed','Woo refund #'.$refund_id.'; không tự nhập lại kho hàng trả.');}
  static function reconcile($id,$result,$reference){
+  if(wc_get_order(self::row($id)['order_id'])->get_payment_method()==='aurelia_sepay_test')self::fail('Cần đối soát qua API thử nghiệm.');
   if((!Aurelia_Trial::allowed(self::row($id),'cskh')&&!current_user_can('aurelia_manage_returns'))||!trim($reference)||!in_array($result,array('success','failed','unknown'),true))self::fail('Không đủ quyền hoặc thiếu kết quả/mã đối soát.');
   $r=self::row($id);self::lock((int)$r['order_id']);try{
    $r=self::row($id);Aurelia_Trial::check($r);$op=self::operation($id);if(!$op)self::fail('Chưa có giao dịch cần đối soát.');
@@ -274,6 +285,7 @@ final class Aurelia_RMA {
  }
  static function guard_refund($refund,$args){
   global $wpdb;$order_id=(int)$args['order_id'];self::lock($order_id);
+  if(empty($args['_aurelia_rma_id'])&&wc_get_order($order_id)->get_payment_method()==='aurelia_sepay_test')self::fail('Đơn thử chỉ hoàn qua RMA.');
   $rma=(int)($args['_aurelia_rma_id']??0);if(Aurelia_Trial::demo($order_id))self::fail('Đơn mô phỏng không ghi sổ WooCommerce.');
   if(!$rma){$active=$wpdb->get_var($wpdb->prepare('SELECT id FROM '.self::table('requests')." WHERE order_id=%d AND status IN ('pending','need_info','approved','processing','ready_to_ship') LIMIT 1",$order_id));if($active)self::fail('Đơn có RMA đang xử lý. Hoàn qua hồ sơ RMA để tránh trùng.');}
   else{$r=self::row($rma);if((int)$r['order_id']!==$order_id)self::fail('Sai đơn liên kết RMA.');$refund->update_meta_data('_aurelia_rma_id',$rma);}

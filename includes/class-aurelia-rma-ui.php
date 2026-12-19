@@ -23,18 +23,18 @@ final class Aurelia_RMA_UI {
   self::css();echo '<h2>Đổi trả / hoàn tiền</h2><p>Gửi yêu cầu trong 7 ngày từ lúc nhận hàng. Chỉ áp dụng đơn đã hoàn thành.</p>';self::flash();
   try{if(!empty($_GET['rma_id'])){self::detail(absint($_GET['rma_id']),false);return;}}catch(Aurelia_RMA_Error $e){echo '<p>'.esc_html($e->getMessage()).'</p>';return;}
   global $wpdb;$rows=$wpdb->get_results($wpdb->prepare('SELECT id,status FROM '.Aurelia_RMA::table('requests').' WHERE customer_id=%d ORDER BY id DESC',get_current_user_id()),ARRAY_A);
-  echo '<div class="ar-box"><h3>Yêu cầu của bạn</h3>';foreach($rows as $r)echo '<p><a href="'.esc_url(self::url($r['id'])).'">#'.esc_html($r['id']).'</a> — '.esc_html(self::label($r['status'])).'</p>';if(!$rows)echo '<p>Chưa có yêu cầu.</p>';echo '</div>';
+  echo '<div class="ar-box"><h3>Yêu cầu của bạn</h3>';foreach($rows as $r)echo '<p><a href="'.esc_url(self::url($r['id'])).'">#'.esc_html($r['id']).'</a> - '.esc_html(self::label($r['status'])).'</p>';if(!$rows)echo '<p>Chưa có yêu cầu.</p>';echo '</div>';
   $orders=wc_get_orders(array('customer_id'=>get_current_user_id(),'status'=>'completed','limit'=>30));
-  echo '<div class="ar-box"><h3>Chọn đơn hàng</h3><form method="get"><input type="hidden" name="aurelia_returns" value="1"><label for="ar-order">Đơn đã hoàn thành</label><select id="ar-order" name="order">';foreach($orders as $o)if(get_current_user_id()!==Aurelia_Trial::ids()[3]||Aurelia_Trial::demo($o->get_id()))echo '<option value="'.esc_attr($o->get_id()).'" '.selected(absint($_GET['order']??0),$o->get_id(),false).'>#'.esc_html($o->get_order_number()).'</option>';echo '</select><button type="submit">Xem sản phẩm trong đơn</button></form></div>';
+  echo '<div class="ar-box"><h3>Chọn đơn hàng</h3><form method="get"><input type="hidden" name="aurelia_returns" value="1"><label for="ar-order">Đơn đã hoàn thành</label><select id="ar-order" name="order">';foreach($orders as $o)if(get_current_user_id()!==Aurelia_Trial::ids()[3]||Aurelia_Trial::demo($o->get_id())||ar_test_order($o->get_id()))echo '<option value="'.esc_attr($o->get_id()).'" '.selected(absint($_GET['order']??0),$o->get_id(),false).'>#'.esc_html($o->get_order_number()).'</option>';echo '</select><button type="submit">Xem sản phẩm trong đơn</button></form></div>';
   $order=wc_get_order(absint($_GET['order']??0));if(!$order||$order->get_customer_id()!==get_current_user_id()||!$order->has_status('completed'))return;
-  if(get_current_user_id()===Aurelia_Trial::ids()[3]&&!Aurelia_Trial::demo($order->get_id()))return;
+  if(get_current_user_id()===Aurelia_Trial::ids()[3]&&!Aurelia_Trial::demo($order->get_id())&&!ar_test_order($order->get_id()))return;
   $delivered=(int)$order->get_meta('aurelia_delivered_at');echo '<div class="ar-box"><h3>Yêu cầu cho đơn #'.esc_html($order->get_order_number()).'</h3><p>Ngày nhận: '.($delivered?esc_html(wp_date('d/m/Y H:i',$delivered)):'Chưa được ghi nhận').'</p>';
   self::form('submit');echo '<input type="hidden" name="order_id" value="'.esc_attr($order->get_id()).'"><input type="hidden" name="submission_key" value="'.esc_attr(wp_generate_uuid4()).'">';
   $demo=Aurelia_Trial::demo($order->get_id());
   if($demo&&!Aurelia_Trial::config()['demo']){echo '<p>Đã tắt demo.</p></form></div>';return;}
   if($demo)echo '<p>Demo UC17 · Chỉ dùng hàng mẫu và hoàn tiền mô phỏng. Không chuyển tiền thật.</p>';
   echo '<label for="ar-kind">Loại yêu cầu</label><select name="kind" id="ar-kind"><option value="exchange">Đổi hàng</option><option value="refund">Hoàn tiền</option></select>';
-  $targets=$demo?array_filter([Aurelia_Trial::target($order)]):wc_get_products(array('status'=>'publish','limit'=>100,'type'=>array('simple','variation')));
+  $targets=$demo?array_filter([Aurelia_Trial::target($order)]):wc_get_products(array('status'=>'publish','limit'=>-1,'type'=>array('simple','variation')));
   foreach($order->get_items() as $item_id=>$item){echo '<fieldset><legend>'.esc_html($item->get_name()).'</legend><label>Số lượng (0 = không chọn; còn '.esc_html(Aurelia_RMA::remaining($order,(int)$item_id)).')</label><input aria-label="Số lượng '.esc_attr($item->get_name()).'" type="number" min="0" '.($demo?'max="'.absint(Aurelia_RMA::remaining($order,(int)$item_id)).'" value="'.min(1,absint(Aurelia_RMA::remaining($order,(int)$item_id))).'"':'value="0"').' name="qty['.esc_attr($item_id).']"><div class="ar-target"><label>Sản phẩm thay thế (chỉ cho đổi hàng ngang giá)</label><select name="target['.esc_attr($item_id).']"><option value="0">Chọn nếu đổi hàng</option>';foreach($targets as $p)if(($demo||($p->is_purchasable()&&$p->is_visible()))&&abs((float)$p->get_price()-(float)$item->get_total()/$item->get_quantity())<0.00001)echo '<option value="'.esc_attr($p->get_id()).'">'.esc_html($p->get_name()).'</option>';echo '</select></div></fieldset>';}
   wp_enqueue_script('aurelia-rma-choice',plugins_url('choice.js',AURELIA_RMA_FILE),[],'0.3.0',true);
   echo '<label for="ar-reason">Lý do</label><textarea id="ar-reason" name="reason" required></textarea><button type="submit">Gửi yêu cầu</button></form><p>Có thể thêm JPEG, PNG hoặc PDF tối đa 5MB/tệp sau khi tạo yêu cầu.</p></div>';
@@ -46,23 +46,23 @@ final class Aurelia_RMA_UI {
    global $wpdb;$where=current_user_can('aurelia_manage_returns')?'':" WHERE kind='exchange'";
    if(current_user_can('manage_options'))echo '<p><a href="'.esc_url(admin_url('options-general.php?page=aurelia-rma-settings')).'">Cấu hình đổi trả</a></p>';
    if($role=Aurelia_Trial::role()){
-    $where=$wpdb->prepare(" WHERE order_id=%d AND customer_id=%d".($role==='kho'?" AND kind='exchange'":''),Aurelia_Trial::ids()[0],Aurelia_Trial::ids()[3]);
+    $where=$wpdb->prepare(" WHERE order_id IN (%d,%d) AND customer_id=%d".($role==='kho'?" AND kind='exchange'":''),Aurelia_Trial::ids()[0],absint(get_option('ar_test_id')),Aurelia_Trial::ids()[3]);
     echo '<p>Demo UC17 · '.($role==='kho'?'Thủ kho':'CSKH').' · Chỉ xử lý đơn mẫu</p>';
    }
    $rows=$wpdb->get_results('SELECT id,order_id,kind,status FROM '.Aurelia_RMA::table('requests').$where.' ORDER BY id DESC LIMIT 100',ARRAY_A);
    if(!$rows)echo '<p>Chưa có yêu cầu trong phạm vi xử lý.</p>';
-   foreach($rows as $r)echo '<div class="ar-box"><a href="'.esc_url(add_query_arg(array('page'=>'aurelia-rma','rma_id'=>$r['id']),admin_url('admin.php'))).'">Yêu cầu #'.esc_html($r['id']).'</a> — đơn #'.esc_html($r['order_id']).' — '.esc_html($r['kind']==='exchange'?'Đổi hàng':'Hoàn tiền').' — '.esc_html(self::label($r['status'])).'</div>';
+   foreach($rows as $r)echo '<div class="ar-box"><a href="'.esc_url(add_query_arg(array('page'=>'aurelia-rma','rma_id'=>$r['id']),admin_url('admin.php'))).'">Yêu cầu #'.esc_html($r['id']).'</a> - đơn #'.esc_html($r['order_id']).' - '.esc_html($r['kind']==='exchange'?'Đổi hàng':'Hoàn tiền').' - '.esc_html(self::label($r['status'])).'</div>';
    if(current_user_can('aurelia_manage_returns')){echo '<div class="ar-box"><h2>Ghi nhận ngày khách nhận hàng</h2><p>Không tự lấy ngày Completed làm ngày nhận.</p>';self::form('delivered');echo '<label>ID đơn</label><input name="order_id" type="number" min="1" required><label>Ngày giờ nhận hàng (múi giờ website)</label><input name="delivered" type="datetime-local" required><button>Ghi nhận</button></form></div>';}
   }}catch(Aurelia_RMA_Error $e){echo '<p>'.esc_html($e->getMessage()).'</p>';}echo '</div>';
  }
  static function detail($id,$admin){
   global $wpdb;$r=Aurelia_RMA::row($id);if(!Aurelia_RMA::access($r))Aurelia_RMA::fail('Không có quyền xem yêu cầu.');
-  echo '<div class="ar-box"><h3>Yêu cầu #'.esc_html($id).' — '.esc_html(self::label($r['status'])).'</h3><p>Đơn #'.esc_html($r['order_id']).' — '.esc_html($r['kind']==='exchange'?'Đổi hàng':'Hoàn tiền').'</p><p>'.nl2br(esc_html($r['reason'])).'</p>';
+  echo '<div class="ar-box"><h3>Yêu cầu #'.esc_html($id).' - '.esc_html(self::label($r['status'])).'</h3><p>Đơn #'.esc_html($r['order_id']).' - '.esc_html($r['kind']==='exchange'?'Đổi hàng':'Hoàn tiền').'</p><p>'.nl2br(esc_html($r['reason'])).'</p>';
   $order=wc_get_order($r['order_id']);foreach($r['items'] as $line){$item=$order?$order->get_item($line['item_id']):false;echo '<p>'.esc_html($item?$item->get_name():'Dòng hàng không còn tồn tại').' × '.esc_html($line['qty']).($line['target_id']?' → #'.esc_html($line['target_id']):'').'</p>';}
   if($r['info_deadline'])echo '<p>Hạn bổ sung: '.esc_html(wp_date('d/m/Y H:i',(int)$r['info_deadline'])).'</p>';
   $demo=Aurelia_Trial::demo($r['order_id']);
   if($demo)echo '<p><strong>Demo UC17 · Không chuyển tiền thật</strong></p>';
-  $op=Aurelia_RMA::operation($id);if($op)echo '<p>Hoàn tiền: '.esc_html(self::label($op['state'])).' — '.wp_kses_post(wc_price($op['amount'],array('currency'=>$order->get_currency()))).' — '.esc_html($op['reference']).'</p>';
+  $op=Aurelia_RMA::operation($id);if($op)echo '<p>Hoàn tiền: '.esc_html(self::label($op['state'])).' - '.wp_kses_post(wc_price($op['amount'],array('currency'=>$order->get_currency()))).' - '.esc_html($op['reference']).'</p>';
   $owner=Aurelia_Evidence::owner($r);
   $editable=Aurelia_Evidence::editable($r);
   if($owner||current_user_can('aurelia_manage_returns')||Aurelia_Trial::allowed($r,'cskh')){
@@ -92,7 +92,7 @@ final class Aurelia_RMA_UI {
    }
    if($editable&&($owner||current_user_can('aurelia_manage_returns'))&&count($files)<5){
     self::form('upload',$id);
-    echo '<label>Minh chứng riêng tư — JPEG/PNG/PDF, tối đa 5 MB mỗi tệp, 5 tệp</label><input type="file" name="evidence" accept="image/jpeg,image/png,application/pdf" required><button>Tải minh chứng</button></form>';
+    echo '<label>Minh chứng riêng tư - JPEG/PNG/PDF, tối đa 5 MB mỗi tệp, 5 tệp</label><input type="file" name="evidence" accept="image/jpeg,image/png,application/pdf" required><button>Tải minh chứng</button></form>';
    }
   }
   if(!$admin&&$owner&&$editable&&$r['status']==='need_info'){self::form('supplement',$id);echo '<label>Nội dung bổ sung</label><textarea name="note" required></textarea><button>Gửi bổ sung</button></form>';}
@@ -102,7 +102,13 @@ final class Aurelia_RMA_UI {
 
     $amount=$op['amount']??Aurelia_RMA::allocation($r,$order)['amount'];
     echo '<p>Số tiền hoàn · <strong>'.wp_kses_post(wc_price($amount,['currency'=>$order->get_currency()])).'</strong> · RMA-'.absint($id).'</p>';
-    if(Aurelia_RMA::manual_allowed($order,$op)){
+    if($order->get_payment_method()==='aurelia_sepay_test'){
+     self::form('refund',$id);
+     echo '<p>SePay Test mode · Không chuyển tiền thật.</p>';
+     if(($op['state']??'')==='failed')echo '<input type="hidden" name="mode" value="test_manual"><label>Mã chi mô phỏng sau khi cổng từ chối</label><input name="reference" required><button>Ghi sổ mô phỏng</button>';
+     else echo '<input type="hidden" name="mode" value="sepay_test"><button>'.($op?'Đối soát SePay Sandbox':'Hoàn qua SePay Sandbox').'</button>';
+     echo '</form>';
+    }elseif(Aurelia_RMA::manual_allowed($order,$op)){
      echo $demo?'<p>Mô phỏng chuyển khoản sau khi xác nhận cổng chưa chi. Dùng mã giả lập.</p>':'<p class="ar-note">Chỉ ghi sổ sau khi đã chuyển tiền và kiểm tra mã giao dịch. WooCommerce không chuyển tiền tại bước này.</p>';
      self::form('refund',$id);
      echo '<input type="hidden" name="mode" value="manual"><label>Mã tham chiếu xác nhận chi thủ công</label><input name="reference" required><button>'.($demo?'Mô phỏng chi thủ công':'Xác nhận đã hoàn thủ công').'</button></form>';
@@ -116,12 +122,12 @@ final class Aurelia_RMA_UI {
     }elseif(!$op||$op['state']==='pending'){
      echo '<p class="ar-note">Chưa tích hợp cổng hoàn tiền cho phương thức này. Không được xác nhận đã chi.</p>';
     }
-    if($op&&in_array($op['state'],array('unknown','processing'),true)){self::form('reconcile',$id);echo '<label>Kết quả đối soát</label><select name="result"><option value="unknown">Vẫn chưa rõ</option><option value="success">Đã chi thành công</option><option value="failed">Xác nhận chưa chi / thất bại</option></select><label>Mã đối soát</label><input name="reference" required><button>Ghi kết quả đối soát</button></form>';}
+    if($order->get_payment_method()!=='aurelia_sepay_test'&&$op&&in_array($op['state'],array('unknown','processing'),true)){self::form('reconcile',$id);echo '<label>Kết quả đối soát</label><select name="result"><option value="unknown">Vẫn chưa rõ</option><option value="success">Đã chi thành công</option><option value="failed">Xác nhận chưa chi / thất bại</option></select><label>Mã đối soát</label><input name="reference" required><button>Ghi kết quả đối soát</button></form>';}
    }
   }
-  if($admin&&$r['kind']==='exchange'&&$r['status']==='approved'&&(current_user_can('aurelia_dispatch_exchange')||Aurelia_Trial::allowed($r,'kho'))){self::form('dispatch',$id);echo '<button>Xác nhận xuất — kiểm tra lại và trừ tồn</button></form>';}
+  if($admin&&$r['kind']==='exchange'&&$r['status']==='approved'&&(current_user_can('aurelia_dispatch_exchange')||Aurelia_Trial::allowed($r,'kho'))){self::form('dispatch',$id);echo '<button>Xác nhận xuất - kiểm tra lại và trừ tồn</button></form>';}
   if($admin&&$r['kind']==='exchange'&&$r['status']==='ready_to_ship'&&(current_user_can('aurelia_dispatch_exchange')||Aurelia_Trial::allowed($r,'kho'))){self::form('pack',$id);echo '<button>Xác nhận đã đóng gói và xuất hàng đổi</button></form>';}
-  echo '<h4>Lịch sử / thông báo</h4><ol>';foreach($wpdb->get_results($wpdb->prepare('SELECT * FROM '.Aurelia_RMA::table('events').' WHERE request_id=%d ORDER BY id',$id),ARRAY_A) as $e)echo '<li>'.esc_html(wp_date('d/m H:i',(int)$e['created_at']).' — '.self::label($e['event']).' — '.$e['detail'].' (người xử lý #'.$e['actor_id'].')').'</li>';echo '</ol></div>';
+  echo '<h4>Lịch sử / thông báo</h4><ol>';foreach($wpdb->get_results($wpdb->prepare('SELECT * FROM '.Aurelia_RMA::table('events').' WHERE request_id=%d ORDER BY id',$id),ARRAY_A) as $e)echo '<li>'.esc_html(wp_date('d/m H:i',(int)$e['created_at']).' - '.self::label($e['event']).' - '.$e['detail'].' (người xử lý #'.$e['actor_id'].')').'</li>';echo '</ol></div>';
  }
  static function post(){
   if(!is_user_logged_in())wp_die('Cần đăng nhập.',403);check_admin_referer('aurelia_rma');$id=absint($_POST['request_id']??0);$op=sanitize_key($_POST['op']??'');$admin=Aurelia_Trial::role()!==''||current_user_can('aurelia_manage_returns')||current_user_can('aurelia_dispatch_exchange');

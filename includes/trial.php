@@ -40,7 +40,7 @@ final class Aurelia_Trial {
  }
  static function demo($id){return $id && (int)$id===self::ids()[0];}
  static function allowed($r,$role){
-  return in_array($role,['cskh','kho'],true) && self::role()===$role && self::demo($r['order_id']) &&
+  return in_array($role,['cskh','kho'],true) && self::role()===$role && (self::demo($r['order_id'])||ar_test_order($r['order_id'])) &&
    (int)$r['customer_id']===self::ids()[3] && ($role==='cskh'||$r['kind']==='exchange');
  }
  static function matches($o,$ids){
